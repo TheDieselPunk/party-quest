@@ -5,7 +5,7 @@ import { ALL_ATTRIBUTES, ATTRIBUTE_LABEL } from '../domain/types'
 import { useCharacter, useSessions, useActive } from '../store/hooks'
 import { useSession } from '../store/session'
 import { dayForIndex, weeklyVolumeTargets, volumeFromSessions, recentSessions, planWeek, behindHeadlines } from '../engine'
-import { characterLevel, levelFromXp } from '../rpg/character'
+import { characterLevel, currentStreak, levelFromXp } from '../rpg/character'
 import type { SessionRewards } from '../rpg/character'
 import { startWorkout } from '../db/repo'
 import { LogCardio } from './LogCardio'
@@ -66,7 +66,7 @@ export function Dashboard({ profile }: { profile: Profile }) {
             <div style={{ fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: 30, color: '#7a5a1e' }}>
               Lv {character ? characterLevel(character) : 0}
             </div>
-            <div className="muted" style={{ fontSize: 12 }}>🔥 {character?.streak ?? 0} streak</div>
+            <div className="muted" style={{ fontSize: 12 }}>🔥 {currentStreak(character)} streak</div>
           </div>
         </div>
         <div className="grid-2" style={{ marginTop: 12, gap: 8 }}>

@@ -76,6 +76,16 @@ export interface SessionRewards {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+/** Longest gap between training days that still keeps the streak alive. */
+const STREAK_GAP_MS = 3 * DAY_MS
+
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
+
+/** The streak as of `now`: the stored count, or 0 once the gap since the last session is too long. */
+export function currentStreak(character: Pick<Character, 'streak' | 'lastSessionDate'> | undefined, now = Date.now()): number {
+  if (!character?.lastSessionDate || now - character.lastSessionDate > STREAK_GAP_MS) return 0
+  return character.streak
+}
 
 /**
  * Apply a completed session to a character: award attribute XP from volume,
@@ -150,13 +160,12 @@ export function applySession(prev: Character, session: CompletedSession): Sessio
 
   add('vitality', XP_SESSION_COMPLETE)
 
-  // Streak: consecutive calendar-ish days with a session (within ~2 days).
-  let streak = prev.streak
+  // Streak: training days in a row, allowing up to STREAK_GAP_MS between them.
+  // A second session on the same calendar day doesn't add a day.
+  let streak = 1
   if (prev.lastSessionDate) {
-    const gap = session.date - prev.lastSessionDate
-    streak = gap <= 3 * DAY_MS ? prev.streak + 1 : 1
-  } else {
-    streak = 1
+    if (sameDay(session.date, prev.lastSessionDate)) streak = Math.max(1, prev.streak)
+    else if (session.date - prev.lastSessionDate <= STREAK_GAP_MS) streak = prev.streak + 1
   }
 
   const levelUps: LevelUp[] = []

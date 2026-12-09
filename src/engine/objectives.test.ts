@@ -3,7 +3,7 @@ import { makeDefaultProfile } from '../domain/defaults'
 import { planWeek, runPhase, runSession, ruckPhase, ruckSession, generateWorkout } from './index'
 import { deskResetSession } from '../data/routines'
 import { EXERCISES_BY_ID } from '../data/exercises'
-import { applySession, emptyCharacter } from '../rpg/character'
+import { applySession, currentStreak, emptyCharacter } from '../rpg/character'
 import type {
   CompletedSession, LoadCarriageObjective, PostureObjective, RunEventObjective,
 } from '../domain/types'
@@ -232,5 +232,26 @@ describe('off-gym session XP', () => {
     const s: CompletedSession = { ...base, title: 'Desk Reset', durationSeconds: 7 * 60, type: 'mobility' }
     const r = applySession(emptyCharacter('p'), s)
     expect(r.xpGained.vitality).toBeGreaterThan(20) // session-complete + mobility bonus
+  })
+})
+
+describe('streak', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const at = (date: number): CompletedSession => ({
+    id: String(date), profileId: 'p', date, goal: 'muscle', exercises: [], title: 'Run', durationSeconds: 1800, type: 'run',
+  })
+  const play = (...dates: number[]) => dates.reduce((c, d) => applySession(c, at(d)).character, emptyCharacter('p'))
+
+  it('counts training days, not sessions', () => {
+    expect(play(NOW, NOW + 60 * 60 * 1000).streak).toBe(1) // two sessions, same day
+    expect(play(NOW, NOW + DAY, NOW + 3 * DAY).streak).toBe(3) // up to 2 rest days in between
+    expect(play(NOW, NOW + DAY, NOW + 5 * DAY).streak).toBe(1) // gap too long → restart
+  })
+
+  it('shows 0 once the streak has lapsed', () => {
+    const c = play(NOW, NOW + DAY)
+    expect(currentStreak(c, NOW + 2 * DAY)).toBe(2)
+    expect(currentStreak(c, NOW + 5 * DAY)).toBe(0)
+    expect(currentStreak(emptyCharacter('p'), NOW)).toBe(0)
   })
 })

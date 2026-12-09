@@ -1,7 +1,7 @@
 import type { Profile } from '../domain/types'
 import { ALL_ATTRIBUTES, ATTRIBUTE_LABEL, ATTRIBUTE_BLURB } from '../domain/types'
 import { useCharacter, useSessions } from '../store/hooks'
-import { characterLevel, levelFromXp, levelProgress } from '../rpg/character'
+import { characterLevel, currentStreak, levelFromXp, levelProgress } from '../rpg/character'
 import { EXERCISES_BY_ID } from '../data/exercises'
 import { loadEntryFor } from '../data/loadEntry'
 import { Bar, Screen, fmtLoad } from './common'
@@ -24,7 +24,7 @@ export function CharacterScreen({ profile }: { profile: Profile }) {
           <div className="muted" style={{ fontSize: 12 }}>Quests done</div>
         </div>
         <div className="card" style={{ flex: 1, textAlign: 'center', padding: 12 }}>
-          <div className="big-num" style={{ fontSize: 24 }}>🔥 {character.streak}</div>
+          <div className="big-num" style={{ fontSize: 24 }}>🔥 {currentStreak(character)}</div>
           <div className="muted" style={{ fontSize: 12 }}>Streak</div>
         </div>
         <div className="card" style={{ flex: 1, textAlign: 'center', padding: 12 }}>

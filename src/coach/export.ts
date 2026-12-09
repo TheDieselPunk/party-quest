@@ -1,7 +1,7 @@
 import type { Character, CompletedSession, Profile } from '../domain/types'
 import { ALL_MUSCLES, MUSCLE_LABEL, ALL_ATTRIBUTES, ATTRIBUTE_LABEL } from '../domain/types'
 import { weeklyVolumeTargets, volumeFromSessions, recentSessions, planWeek, runPhase, ruckPhase, planAdaptations } from '../engine'
-import { levelFromXp, characterLevel } from '../rpg/character'
+import { levelFromXp, characterLevel, currentStreak } from '../rpg/character'
 import { splitDays } from '../engine'
 import { enabledObjectives, weeksUntil, effectiveTargetDate, OBJECTIVE_META } from '../domain/objectives'
 import { EXERCISES_BY_ID } from '../data/exercises'
@@ -86,7 +86,7 @@ export function buildCoachExport(
   // --- Adherence -----------------------------------------------------------
   lines.push('## Adherence', '')
   lines.push(`- Sessions in last 7 days: **${last7.length}** (target ${profile.frequency})`)
-  lines.push(`- Total sessions logged: **${character.totalSessions}** · Current streak: **${character.streak}**`)
+  lines.push(`- Total sessions logged: **${character.totalSessions}** · Current streak: **${currentStreak(character)}**`)
   lines.push(`- Next scheduled day: **${nextDay.label}**`)
   lines.push('')
 
