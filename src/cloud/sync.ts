@@ -195,8 +195,3 @@ export function clearSync(): void {
   document.removeEventListener('visibilitychange', onVisible)
   emitStatus()
 }
-
-/** Pull the latest for the linked code (e.g. on opening data-heavy screens). */
-export async function pullLatest(): Promise<void> {
-  if (currentCode) await syncNow(currentCode)
-}
