@@ -14,7 +14,10 @@ export type Kind = 'profiles' | 'characters' | 'sessions'
 export type CloudRecord = Profile | Character | CompletedSession
 
 export interface PulledRow { id: string; updatedAt: number; data: CloudRecord }
-export type PullResult = Record<Kind, PulledRow[]>
+export type PullResult = Record<Kind, PulledRow[]> & {
+  /** Records deleted on another phone (older Workers don't send this). */
+  deleted?: { kind: Kind; id: string; updatedAt: number }[]
+}
 
 export interface GuildMember { memberId: string; name: string; character: Character | null }
 

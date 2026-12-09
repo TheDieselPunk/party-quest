@@ -5,7 +5,7 @@ import type { ActiveWorkout } from '../domain/active'
 import { logsFromPlan, elapsedMs } from '../domain/active'
 import { db } from './db'
 import { makeDefaultProfile } from '../domain/defaults'
-import { emptyCharacter, applySession, type SessionRewards } from '../rpg/character'
+import { emptyCharacter, applySession, characterFromSessions, type SessionRewards } from '../rpg/character'
 import {
   generateWorkout, buildHistoryIndex, type GenerateOptions,
 } from '../engine'
@@ -84,11 +84,7 @@ export async function importSessions(
     added++
   }
 
-  const all = (await db.sessions.where('profileId').equals(profile.id).toArray())
-    .sort((a, b) => a.date - b.date)
-  let character = emptyCharacter(profile.id)
-  for (const s of all) character = applySession(character, s).character
-  stampNow(character)
+  const character = stampNow(characterFromSessions(profile.id, await db.sessions.where('profileId').equals(profile.id).toArray()))
   await db.characters.put(character)
   queuePush('characters', profile.id)
 

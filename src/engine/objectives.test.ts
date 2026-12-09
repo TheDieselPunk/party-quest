@@ -3,7 +3,7 @@ import { makeDefaultProfile } from '../domain/defaults'
 import { planWeek, runPhase, runSession, ruckPhase, ruckSession, generateWorkout } from './index'
 import { deskResetSession } from '../data/routines'
 import { EXERCISES_BY_ID } from '../data/exercises'
-import { applySession, currentStreak, emptyCharacter } from '../rpg/character'
+import { applySession, characterFromSessions, currentStreak, emptyCharacter } from '../rpg/character'
 import type {
   CompletedSession, LoadCarriageObjective, PostureObjective, RunEventObjective,
 } from '../domain/types'
@@ -253,5 +253,21 @@ describe('streak', () => {
     expect(currentStreak(c, NOW + 2 * DAY)).toBe(2)
     expect(currentStreak(c, NOW + 5 * DAY)).toBe(0)
     expect(currentStreak(emptyCharacter('p'), NOW)).toBe(0)
+  })
+})
+
+describe('characterFromSessions', () => {
+  it('two phones each logging a session end up with both sessions XP', () => {
+    const s = (id: string, date: number, type: 'run' | 'mobility'): CompletedSession =>
+      ({ id, profileId: 'p', date, goal: 'muscle', exercises: [], title: id, durationSeconds: 1800, type })
+    const phoneA = s('a', NOW, 'run')
+    const phoneB = s('b', NOW + 1000, 'mobility')
+    // Last-write-wins on the whole character keeps only one phone's XP…
+    const onlyB = applySession(emptyCharacter('p'), phoneB).character
+    // …replaying the merged session list counts both, whatever order they arrive in.
+    const merged = characterFromSessions('p', [phoneB, phoneA])
+    expect(merged.totalSessions).toBe(2)
+    expect(merged.xp.grit).toBeGreaterThan(onlyB.xp.grit)
+    expect(merged).toEqual(characterFromSessions('p', [phoneA, phoneB]))
   })
 })

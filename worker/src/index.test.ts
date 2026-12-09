@@ -69,6 +69,26 @@ describe('worker: records belong to the code that created them', () => {
     expect(guild.map((m) => m.memberId)).toEqual(['0', '1'])
   })
 
+  it('a delete leaves a marker other phones receive, and hides the character from the Party', async () => {
+    const env = { DB: fakeD1(), INVITE_CODE: 'INVITE' }
+    const { call, push, session } = api(env)
+    await call('POST', '/register', undefined, { code: A, invite: 'INVITE', name: 'A' })
+    await push(A, { upserts: [
+      { kind: 'sessions', id: 's1', data: { v: 'a' }, updatedAt: 1 },
+      { kind: 'characters', id: 'p1', data: { profileId: 'p1', xp: { grit: 50 } }, updatedAt: 1 },
+    ] })
+    await push(A, { deletes: [{ kind: 'sessions', id: 's1' }, { kind: 'characters', id: 'p1' }] })
+
+    const pulled = (await call('GET', '/pull', A)).body
+    expect(await session(A)).toBeUndefined()
+    expect(pulled.deleted.map((d: { id: string }) => d.id).sort()).toEqual(['p1', 's1'])
+    expect((await call('GET', '/guild', A)).body[0].character).toBeNull()
+
+    // A newer upsert (e.g. edited on a phone that hadn't seen the delete) brings it back.
+    await push(A, { upserts: [{ kind: 'sessions', id: 's1', data: { v: 'back' }, updatedAt: Date.now() + 1000 }] })
+    expect((await session(A))?.data).toEqual({ v: 'back' })
+  })
+
   it('rejects unknown codes and a wrong invite', async () => {
     const { call } = api({ DB: fakeD1(), INVITE_CODE: 'INVITE' })
     expect((await call('GET', '/pull', A)).status).toBe(401)

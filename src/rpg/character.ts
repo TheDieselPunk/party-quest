@@ -46,6 +46,18 @@ export function emptyCharacter(profileId: string): Character {
   return { profileId, xp, totalSessions: 0, bests: {}, streak: 0 }
 }
 
+/**
+ * The character a full session history earns, replayed oldest first. XP is
+ * always derivable from sessions, so this is the source of truth when sessions
+ * arrive from another phone (merging two whole characters would drop one side).
+ */
+export function characterFromSessions(profileId: string, sessions: CompletedSession[]): Character {
+  const sorted = [...sessions].sort((a, b) => a.date - b.date || a.id.localeCompare(b.id))
+  let character = emptyCharacter(profileId)
+  for (const s of sorted) character = applySession(character, s).character
+  return character
+}
+
 /** Epley estimated 1RM, used for PR detection. */
 export function est1rm(load: number, reps: number): number {
   return load * (1 + reps / 30)

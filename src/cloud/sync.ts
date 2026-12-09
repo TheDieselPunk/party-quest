@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { db, type OutboxItem } from '../db/db'
 import { apiPull, apiPush, cloudEnabled, type CloudRecord, type Kind, type PullResult } from './api'
 import type { Character, CompletedSession, Profile } from '../domain/types'
+import { characterFromSessions } from '../rpg/character'
 
 // ---------------------------------------------------------------------------
 // Local-first cloud sync. Dexie remains the working store (the app never waits
@@ -66,6 +67,15 @@ async function writeLocal(kind: Kind, data: CloudRecord): Promise<void> {
   if (kind === 'profiles') await db.profiles.put(data as Profile)
   else if (kind === 'characters') await db.characters.put(data as Character)
   else await db.sessions.put(data as CompletedSession)
+}
+
+async function deleteLocal(kind: Kind, rowId: string): Promise<void> {
+  if (kind === 'profiles') await db.transaction('rw', db.profiles, db.active, async () => {
+    await db.profiles.delete(rowId)
+    await db.active.delete(rowId)
+  })
+  else if (kind === 'characters') await db.characters.delete(rowId)
+  else await db.sessions.delete(rowId)
 }
 
 const updatedAtOf = (r: CloudRecord | undefined) => (r as { updatedAt?: number } | undefined)?.updatedAt
@@ -142,6 +152,12 @@ async function mergePulled(pulled: PullResult): Promise<Record<Kind, Map<string,
       if (!local || cu >= (updatedAtOf(local) ?? -1)) await writeLocal(kind, r.data)
     }
   }
+  // Deleted on another phone: drop it here too, unless this phone changed it since.
+  for (const d of pulled.deleted ?? []) {
+    index[d.kind].set(d.id, d.updatedAt)
+    const local = await readRow(d.kind, d.id)
+    if (local && (updatedAtOf(local) ?? 0) <= d.updatedAt) await deleteLocal(d.kind, d.id)
+  }
   return index
 }
 
@@ -156,17 +172,35 @@ async function queueLocalNewer(index: Record<Kind, Map<string, number>>): Promis
   for (const s of await db.sessions.toArray()) if (isNewer('sessions', s.id, s.updatedAt)) await enqueue('sessions', s.id, 'upsert')
 }
 
+/**
+ * Re-derive each character from its full session list. Two phones each add
+ * their own session's XP to a whole-character record, and last-write-wins keeps
+ * only one; the sessions themselves all survive, so replaying them is exact.
+ */
+async function rebuildCharacters(): Promise<void> {
+  const strip = (c: Character | undefined) => JSON.stringify(c && { ...c, updatedAt: undefined })
+  for (const p of await db.profiles.toArray()) {
+    const rebuilt = characterFromSessions(p.id, await db.sessions.where('profileId').equals(p.id).toArray())
+    const current = await db.characters.get(p.id)
+    if (current && strip(current) === strip(rebuilt)) continue
+    await db.characters.put(stampNow(rebuilt))
+    await enqueue('characters', p.id, 'upsert')
+  }
+}
+
 async function syncNow(code: string): Promise<void> {
   const pulled = await apiPull(code)
   if (currentCode !== code) return // unlinked/relinked meanwhile
   const index = await mergePulled(pulled)
+  await rebuildCharacters()
   await queueLocalNewer(index)
   await flushOutbox()
 }
 
 // --- lifecycle -------------------------------------------------------------
 function onOnline() { if (currentCode) void syncNow(currentCode).catch(() => {}) }
-function onVisible() { if (document.visibilityState === 'visible') void flushOutbox() }
+// shortcut: pulls everything on each reopen; fine for a few hundred sessions, add a `since` cursor if it grows.
+function onVisible() { if (document.visibilityState === 'visible' && currentCode) void syncNow(currentCode).catch(() => {}) }
 
 /** Link this device to a code: pull its backup, then push anything only this phone has. */
 export async function initSync(code: string): Promise<void> {

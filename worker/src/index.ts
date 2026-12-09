@@ -9,7 +9,7 @@
 //   GET  /health                 → { ok }
 //   POST /register               { code, invite, name } → { ok, existed }
 //   GET  /me        (code)       → { ok, name }          — validates a code
-//   GET  /pull      (code)       → { profiles, characters, sessions }
+//   GET  /pull      (code)       → { profiles, characters, sessions, deleted: [{kind,id,updatedAt}] }
 //   POST /push      (code)       { upserts: [{kind,id,data,updatedAt}], deletes: [{kind,id}] }
 //   GET  /guild     (code)       → [{ memberId, name, character }] — the Party view
 // ---------------------------------------------------------------------------
@@ -25,6 +25,8 @@ const KINDS = new Set<string>(['profiles', 'characters', 'sessions'])
 const MAX_BODY_BYTES = 5_000_000
 const MAX_ITEMS = 200
 const MIN_CODE_LENGTH = 16
+/** A deleted record keeps its row with this data, so other phones learn of the delete instead of re-uploading. */
+const TOMBSTONE = '{"deleted":true}'
 
 /** Same normalization as the app: case/spacing/punctuation-insensitive. */
 export function normalizeCode(raw: string): string {
@@ -85,10 +87,12 @@ async function register(req: Request, env: Env): Promise<unknown> {
 async function pull(env: Env, owner: string): Promise<unknown> {
   const { results } = await env.DB.prepare('SELECT kind, id, data, updated_at FROM records WHERE owner = ?')
     .bind(owner).all<{ kind: Kind; id: string; data: string; updated_at: number }>()
-  const out: Record<Kind, { id: string; updatedAt: number; data: unknown }[]> = { profiles: [], characters: [], sessions: [] }
+  const out: Record<Kind, { id: string; updatedAt: number; data: unknown }[]> & { deleted: { kind: Kind; id: string; updatedAt: number }[] } =
+    { profiles: [], characters: [], sessions: [], deleted: [] }
   for (const r of results) {
     if (!KINDS.has(r.kind)) continue
-    out[r.kind].push({ id: r.id, updatedAt: r.updated_at, data: JSON.parse(r.data) })
+    if (r.data === TOMBSTONE) out.deleted.push({ kind: r.kind, id: r.id, updatedAt: r.updated_at })
+    else out[r.kind].push({ id: r.id, updatedAt: r.updated_at, data: JSON.parse(r.data) })
   }
   return out
 }
@@ -119,7 +123,9 @@ async function push(req: Request, env: Env, owner: string): Promise<unknown> {
   }
   for (const d of deletes) {
     if (!KINDS.has(d.kind) || !validId(d.id)) throw new HttpError(400, 'bad delete')
-    stmts.push(env.DB.prepare('DELETE FROM records WHERE kind = ? AND id = ? AND owner = ?').bind(d.kind, d.id, owner))
+    // A later upsert (newer updatedAt) on another phone can still bring it back.
+    stmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE kind = ? AND id = ? AND owner = ?')
+      .bind(TOMBSTONE, Date.now(), d.kind, d.id, owner))
   }
   if (stmts.length) await env.DB.batch(stmts)
   return { ok: true, applied: stmts.length }
@@ -134,8 +140,8 @@ const totalXp = (c: CharacterData | undefined) => Object.values(c?.xp ?? {}).red
 async function guild(env: Env): Promise<unknown> {
   const [{ results: owners }, { results: rows }] = await Promise.all([
     env.DB.prepare('SELECT owner, name FROM owners').all<{ owner: string; name: string }>(),
-    env.DB.prepare("SELECT owner, kind, id, data FROM records WHERE kind IN ('profiles', 'characters')")
-      .all<{ owner: string; kind: Kind; id: string; data: string }>(),
+    env.DB.prepare("SELECT owner, kind, id, data FROM records WHERE kind IN ('profiles', 'characters') AND data != ?")
+      .bind(TOMBSTONE).all<{ owner: string; kind: Kind; id: string; data: string }>(),
   ])
   const nameByProfile = new Map<string, string>()
   const best = new Map<string, CharacterData>()
