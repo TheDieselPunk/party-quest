@@ -148,9 +148,11 @@ async function guild(env: Env): Promise<unknown> {
     .map((o) => {
       const character = best.get(o.owner)
       const name = (character?.profileId && nameByProfile.get(character.profileId)) || o.name || 'Adventurer'
-      return { memberId: o.owner.slice(0, 12), name, character: character ?? null }
+      return { name, character: character ?? null }
     })
     .sort((a, b) => totalXp(b.character ?? undefined) - totalXp(a.character ?? undefined))
+    // Never expose anything derived from the owner hash: it lets a member brute-force others' codes.
+    .map((m, i) => ({ memberId: String(i), ...m }))
 }
 
 export default {
