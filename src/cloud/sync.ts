@@ -82,7 +82,10 @@ const updatedAtOf = (r: CloudRecord | undefined) => (r as { updatedAt?: number }
 
 // --- push ------------------------------------------------------------------
 async function enqueue(kind: Kind, rowId: string, op: 'upsert' | 'delete'): Promise<void> {
-  if (!cloudEnabled || !currentCode) return
+  // Unlinked: keep deletes (the cloud may still hold the row from an earlier link
+  // and would hand it back on relink). Upserts needn't wait: linking re-queues every
+  // local row the cloud lacks or has older.
+  if (!cloudEnabled || (!currentCode && op !== 'delete')) return
   const item: OutboxItem = { key: `${kind}:${rowId}`, kind, rowId, op, ts: Date.now() }
   await db.outbox.put(item)
   emitStatus()
@@ -146,6 +149,7 @@ async function mergePulled(pulled: PullResult): Promise<Record<Kind, Map<string,
   const index: Record<Kind, Map<string, number>> = { profiles: new Map(), characters: new Map(), sessions: new Map() }
   for (const kind of ['profiles', 'characters', 'sessions'] as Kind[]) {
     for (const r of pulled[kind] ?? []) {
+      if ((await db.outbox.get(`${kind}:${r.id}`))?.op === 'delete') continue // deleted here, not sent yet
       const cu = updatedAtOf(r.data) ?? r.updatedAt
       index[kind].set(r.id, cu)
       const local = await readRow(kind, r.id)
